@@ -90,7 +90,7 @@ func newBenchFacade(b *testing.B, evaluateDir string, warm bool) pkg.Facade {
 	courseFacade := course.NewFacade(courseRepo, blobs)
 	coursePlugin, courseWatch := coursejsonnet.Plugin(courseFacade)
 	courseFacade.Observe(courseWatch)
-	evaluator := jsonnetinfra.NewEvaluator(arcourse.Lib, []string{pkgDir}, []*jpoet.Plugin{htmlplugin.Plugin(), coursePlugin})
+	evaluator := jsonnetinfra.NewEvaluator(arcourse.Lib, []string{pkgDir, filepath.Join(pkgDir, "arcourse-ui", "vendor")}, []*jpoet.Plugin{htmlplugin.Plugin(), coursePlugin})
 	cfg := arcourse.Config{
 		Root: arcourse.RootConfig{Dir: evaluateDir, Mode: arcourse.ModeCompiledGraph},
 	}
@@ -102,6 +102,16 @@ func newBenchFacade(b *testing.B, evaluateDir string, warm bool) pkg.Facade {
 		}
 	}
 	return facade
+}
+
+func benchQuery(b *testing.B, facade pkg.Facade, path string, format pkg.Format) {
+	result, err := facade.Query(context.Background(), pkg.NewQueryPath(path), nil, format, pkg.Origin{})
+	if err != nil {
+		b.Fatal(err)
+	}
+	if result.Failure != nil {
+		b.Fatalf("%s: %s", path, result.Failure.Message)
+	}
 }
 
 func BenchmarkQueryPodsTable(b *testing.B) {
@@ -123,13 +133,9 @@ func BenchmarkQueryPodsTable(b *testing.B) {
 			}
 			for _, format := range formats {
 				b.Run(fmt.Sprintf("warm=%t/n=%d/format=%s", warm, n, format), func(b *testing.B) {
-					ctx := context.Background()
 					b.ResetTimer()
 					for i := 0; i < b.N; i++ {
-						_, err := facade.Query(ctx, pkg.NewQueryPath("root/kubernetes/context/demo/pods"), nil, format, pkg.Origin{})
-						if err != nil {
-							b.Fatal(err)
-						}
+						benchQuery(b, facade, "root/kubernetes/context/demo/pods", format)
 					}
 				})
 			}
@@ -176,13 +182,9 @@ func BenchmarkQueryGroupedContext(b *testing.B) {
 			for _, page := range []string{"context", "resource"} {
 				for _, format := range formats {
 					b.Run(fmt.Sprintf("groups=%d/groupNodes=%t/page=%s/format=%s", groups, groupNodes, page, format), func(b *testing.B) {
-						ctx := context.Background()
 						b.ResetTimer()
 						for i := 0; i < b.N; i++ {
-							_, err := facade.Query(ctx, pkg.NewQueryPath(paths[page]), nil, format, pkg.Origin{})
-							if err != nil {
-								b.Fatal(err)
-							}
+							benchQuery(b, facade, paths[page], format)
 						}
 					})
 				}
@@ -226,13 +228,9 @@ func BenchmarkQueryParamRefs(b *testing.B) {
 
 		for _, format := range formats {
 			b.Run(fmt.Sprintf("children=%d/format=%s", children, format), func(b *testing.B) {
-				ctx := context.Background()
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
-					_, err := facade.Query(ctx, pkg.NewQueryPath("root/kubernetes/context/demo"), nil, format, pkg.Origin{})
-					if err != nil {
-						b.Fatal(err)
-					}
+					benchQuery(b, facade, "root/kubernetes/context/demo", format)
 				}
 			})
 		}
@@ -286,13 +284,9 @@ func BenchmarkQuerySpecialized(b *testing.B) {
 		for _, page := range []string{"base", "special"} {
 			for _, format := range formats {
 				b.Run(fmt.Sprintf("children=%d/page=%s/format=%s", children, page, format), func(b *testing.B) {
-					ctx := context.Background()
 					b.ResetTimer()
 					for i := 0; i < b.N; i++ {
-						_, err := facade.Query(ctx, pkg.NewQueryPath(paths[page]), nil, format, pkg.Origin{})
-						if err != nil {
-							b.Fatal(err)
-						}
+						benchQuery(b, facade, paths[page], format)
 					}
 				})
 			}
